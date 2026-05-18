@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+.venv/
+
+# Docker
+*.env
+.env
+docker-data/
+postgres/
+volumes/
+data/
+
+# Streamlit
+.streamlit/
+
+# VSCode
+.vscode/
+
+# Mac/Linux
+.DS_Store
+
+# Ollama
+ollama/
+models/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# exports
+exports/*.csv
+exports/*.json
+
+# secrets
+secrets/
+credentials/
+keycloak-realm-export.json
+
+# generated content
+tmp/

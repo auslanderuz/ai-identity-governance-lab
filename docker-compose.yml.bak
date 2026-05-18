@@ -1,0 +1,253 @@
+    services:
+
+  #########################################################
+  # KEYCLOAK DATABASE
+  #########################################################
+
+  keycloak-db:
+    image: postgres:16
+    container_name: keycloak-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloakpass
+    volumes:
+      - /data/icam-federation-sim/postgres/keycloak:/var/lib/postgresql/data
+    networks:
+      - icam
+
+  #########################################################
+  # KEYCLOAK
+  #########################################################
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.0
+    container_name: keycloak
+    restart: unless-stopped
+    command: start-dev
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloakpass
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: adminpass
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "8080:8080"
+    depends_on:
+      - keycloak-db
+    networks:
+      - icam
+
+  #########################################################
+  # MIDPOINT DATABASE
+  #########################################################
+
+  midpoint-db:
+    image: postgres:16
+    container_name: midpoint-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: midpoint
+      POSTGRES_USER: midpoint
+      POSTGRES_PASSWORD: midpointpass
+    volumes:
+      - /data/icam-federation-sim/postgres/midpoint:/var/lib/postgresql/data
+    networks:
+      - icam
+
+  #########################################################
+  # MIDPOINT IGA
+  #########################################################
+
+  midpoint:
+    image: evolveum/midpoint:latest
+    container_name: midpoint
+    restart: unless-stopped
+    ports:
+      - "8081:8080"
+    environment:
+      REPO_DATABASE_TYPE: postgresql
+      REPO_JDBC_URL: jdbc:postgresql://midpoint-db:5432/midpoint
+      REPO_HOST: midpoint-db
+      REPO_DATABASE: midpoint
+      REPO_USER: midpoint
+      REPO_PASSWORD: midpointpass
+      MP_INIT_CFG: /opt/midpoint/var
+    depends_on:
+      - midpoint-db
+    networks:
+      - icam
+
+  #########################################################
+  # SCIM API
+  #########################################################
+
+  scim-api:
+    build: ./scim-api
+    container_name: scim-api
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    networks:
+      - icam
+
+  #########################################################
+  # OIDC APP
+  #########################################################
+
+  oidc-app:
+    build: ./oidc-app
+    container_name: oidc-app
+    restart: unless-stopped
+    environment:
+      OIDC_CLIENT_SECRET: PASTE_CLIENT_SECRET
+    ports:
+      - "8002:8002"
+    depends_on:
+      - keycloak
+    networks:
+      - icam
+
+  #########################################################
+  # UNITY CATALOG GATEWAY
+  #########################################################
+
+  uc-gateway:
+    build: ./uc-gateway
+    container_name: uc-gateway
+    restart: unless-stopped
+    environment:
+      OIDC_CLIENT_ID: uc-gateway
+      OIDC_CLIENT_SECRET: PASTE_CLIENT_SECRET
+      UC_BASE_URL: http://host.docker.internal:8085
+    ports:
+      - "8004:8004"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - keycloak
+    networks:
+      - icam
+
+  #########################################################
+  # ROLE DISCOVERY API
+  #########################################################
+
+  role-discovery-api:
+    build: ./role-discovery
+    container_name: role-discovery-api
+    restart: unless-stopped
+    volumes:
+      - ./role-discovery/data:/app/data
+      - ./role-discovery/exports:/app/exports
+    ports:
+      - "8010:8010"
+    networks:
+      - icam
+
+  #########################################################
+  # ROLE DISCOVERY UI
+  #########################################################
+
+  role-discovery-ui:
+    build: ./role-discovery
+    container_name: role-discovery-ui
+    restart: unless-stopped
+    command: >
+      streamlit run app/streamlit_app.py
+      --server.port=8510
+      --server.address=0.0.0.0
+    ports:
+      - "8510:8510"
+    depends_on:
+      - role-discovery-api
+    networks:
+      - icam
+
+  #########################################################
+  # UNITY CATALOG AI PORTAL
+  #########################################################
+
+  uc-ai-portal:
+    build: ./uc-ai-portal
+    container_name: uc-ai-portal
+    restart: unless-stopped
+    environment:
+      UC_BASE_URL: http://host.docker.internal:8085
+      OLLAMA_URL: http://ollama:11434/api/generate
+      OLLAMA_MODEL: llama3.2:3b
+    ports:
+      - "8520:8520"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - icam
+
+  #########################################################
+  # LIFECYCLE SIM API
+  #########################################################
+
+  lifecycle-sim-api:
+    build: ./lifecycle-sim
+    container_name: lifecycle-sim-api
+    restart: unless-stopped
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: DISA-ICAM
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: adminpass
+    volumes:
+      - ./lifecycle-sim/data:/app/data
+    ports:
+      - "8020:8020"
+    depends_on:
+      - keycloak
+    networks:
+      - icam
+
+  #########################################################
+  # LIFECYCLE SIM UI
+  #########################################################
+
+  lifecycle-sim-ui:
+    build: ./lifecycle-sim
+    container_name: lifecycle-sim-ui
+    restart: unless-stopped
+    command: >
+      streamlit run app/streamlit_app.py
+      --server.port=8525
+      --server.address=0.0.0.0
+    ports:
+      - "8525:8525"
+    depends_on:
+      - lifecycle-sim-api
+    networks:
+      - icam
+
+  #########################################################
+  # OPTIONAL ROLE DB
+  #########################################################
+
+  role-db:
+    image: postgres:16
+    container_name: role-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: roles
+      POSTGRES_USER: roleuser
+      POSTGRES_PASSWORD: rolepass
+    volumes:
+      - /data/icam-federation-sim/postgres/roles:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+    networks:
+      - icam
+
+networks:
+  icam:
+    driver: bridge

@@ -1,0 +1,69 @@
+services:
+  midpoint-data:
+    image: postgres:16-alpine
+    container_name: midpoint-data
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: midpoint
+      POSTGRES_USER: midpoint
+      POSTGRES_PASSWORD: midpointpass
+    volumes:
+      - midpoint_data:/var/lib/postgresql/data
+    networks:
+      - midpoint-net
+
+  midpoint-data-init:
+    image: evolveum/midpoint:4.10-alpine
+    container_name: midpoint-data-init
+    depends_on:
+      - midpoint-data
+    environment:
+      MP_SET_midpoint_repository_database: postgresql
+      MP_SET_midpoint_repository_jdbcUrl: jdbc:postgresql://midpoint-data:5432/midpoint
+      MP_SET_midpoint_repository_jdbcUsername: midpoint
+      MP_SET_midpoint_repository_jdbcPassword: midpointpass
+      MP_INIT_CFG: /opt/midpoint/var
+      MP_NO_ENV_COMPAT: "1"
+    volumes:
+      - midpoint_home:/opt/midpoint/var
+    networks:
+      - midpoint-net
+    command: >
+      bash -c "
+      cd /opt/midpoint &&
+      bin/midpoint.sh init-native &&
+      bin/ninja.sh run-sql --create --mode REPOSITORY &&
+      bin/ninja.sh run-sql --create --mode AUDIT
+      "
+
+  midpoint:
+    image: evolveum/midpoint:4.10-alpine
+    container_name: midpoint
+    restart: unless-stopped
+    depends_on:
+      midpoint-data:
+        condition: service_started
+      midpoint-data-init:
+        condition: service_completed_successfully
+    environment:
+      MP_SET_midpoint_repository_database: postgresql
+      MP_SET_midpoint_repository_jdbcUrl: jdbc:postgresql://midpoint-data:5432/midpoint
+      MP_SET_midpoint_repository_jdbcUsername: midpoint
+      MP_SET_midpoint_repository_jdbcPassword: midpointpass
+      MP_UNSET_midpoint_repository_hibernateHbm2ddl: "1"
+      MP_NO_ENV_COMPAT: "1"
+    volumes:
+      - midpoint_home:/opt/midpoint/var
+    ports:
+      - "8081:8080"
+    networks:
+      - midpoint-net
+    command: ["/opt/midpoint/bin/midpoint.sh", "container"]
+
+networks:
+  midpoint-net:
+    driver: bridge
+
+volumes:
+  midpoint_data:
+  midpoint_home:

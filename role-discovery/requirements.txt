@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic
+pandas
+sqlalchemy
+requests
+streamlit
+plotly
+python-multipart

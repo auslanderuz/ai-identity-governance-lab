@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+authlib
+httpx
+jinja2
+python-multipart
+itsdangerous
